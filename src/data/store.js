@@ -253,6 +253,7 @@ const mapLibrary = (r) => ({
   campus: r.campus,
   emailDomain: r.email_domain ?? null,
   visitorAccessMode: r.visitor_access_mode || 'institutional',
+  borrowingPolicy: r.borrowing_policy || 'open',
   address: r.address,
   lat: r.lat,
   lng: r.lng,

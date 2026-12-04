@@ -305,6 +305,7 @@ const PERSONAL_BOOK_MAX_LENDING_DAYS = 30;
 // =========================================================
 export default function OPACCatalog({
   libraryFilter = null,
+  visitorLibraryId = null,
   activeView = 'catalog',
   onViewChange = () => {},
   catalogResetKey = 0,
@@ -5539,6 +5540,9 @@ export default function OPACCatalog({
                         entry.fineRate
                       );
                       const hasAvailableCopies = Number(entry.availableCopies || 0) > 0;
+                      const libraryPolicy = libraries.find((library) => String(library.id) === String(entry.libraryId));
+                      const membersOnly = libraryPolicy?.borrowingPolicy === 'members_only';
+                      const borrowingRestricted = membersOnly && user?.role === 'visitor' && String(visitorLibraryId || '') !== String(entry.libraryId);
                       return (
                         <div
                           key={entry.id}
@@ -5558,6 +5562,7 @@ export default function OPACCatalog({
                                 ? 'Unclassified — checkout unavailable'
                                 : `₱${entryFineRate} per overdue day`}
                             </p>
+                            {membersOnly && <p className="mt-1 font-semibold text-amber-800">Borrowing and reservations are available only to visitors registered with {libraryName(entry.libraryId)}.</p>}
                           </div>
                           <div className="visitor-library-actions grid w-full min-w-0 grid-cols-2 items-stretch gap-2 sm:grid-cols-4">
                             <button
@@ -5583,7 +5588,7 @@ export default function OPACCatalog({
                             </button>
                             <button
                               type="button"
-                              disabled={submittingBorrow || entryFineRate == null || !hasAvailableCopies}
+                              disabled={submittingBorrow || entryFineRate == null || !hasAvailableCopies || borrowingRestricted}
                               data-confirm-message={
                                 hasAvailableCopies
                                   ? 'Are you sure you want to borrow this book now?'
@@ -5601,7 +5606,7 @@ export default function OPACCatalog({
                             {entryFineRate != null && (
                               <button
                                 type="button"
-                                disabled={submittingBorrow}
+                                disabled={submittingBorrow || borrowingRestricted}
                                 onClick={() => {
                                   if (!requireAuth(`reserve “${entry.title}” for a future date`)) return;
                                   setReservationBookEntry(entry);

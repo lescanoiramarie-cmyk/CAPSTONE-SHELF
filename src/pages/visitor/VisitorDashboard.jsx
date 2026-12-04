@@ -2020,6 +2020,7 @@ function VisitorDashboardContent() {
 
             <OPACCatalog
               embedded
+              visitorLibraryId={assignedLibraryId}
               libraryFilter={
                 tab === 'communityBooks' ||
                 tab === 'personalBooks'

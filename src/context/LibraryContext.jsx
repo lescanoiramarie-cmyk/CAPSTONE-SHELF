@@ -1162,7 +1162,7 @@ fineReviewRequired:
           // LIBRARIES
           // ==================================================================
 
-          if (isStaff) nextChannel = nextChannel.on(
+          if (isStaff || isVisitor) nextChannel = nextChannel.on(
             'postgres_changes',
             {
               event: '*',
@@ -1170,6 +1170,7 @@ fineReviewRequired:
               table: 'libraries',
             },
             () => {
+              store.invalidateClientCaches();
               scheduleRealtimeRefresh();
             }
           );

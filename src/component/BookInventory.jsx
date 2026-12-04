@@ -3,6 +3,7 @@ import { BookOpen, ChevronLeft, ChevronRight, Pencil, Search, ShieldCheck, Trash
 import { useLibrary } from '../context/useLibrary';
 import { useAuth } from '../context/useAuth.js';
 import { supabase } from '../lib/supabaseClient';
+import { invalidateClientCaches } from '../data/store.js';
 import {
   normalizeBookFineRate,
   normalizeLendingPeriodDays,
@@ -22,6 +23,7 @@ export default function BookInventory() {
     updateBook,
     deleteBook,
     libraries,
+    refreshAll,
     loading,
     error
   } = useLibrary();
@@ -45,6 +47,44 @@ export default function BookInventory() {
   const [selectedCoverFile, setSelectedCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState('');
   const [isDraggingCover, setIsDraggingCover] = useState(false);
+  const [borrowingPolicy, setBorrowingPolicy] = useState('');
+  const [savedBorrowingPolicy, setSavedBorrowingPolicy] = useState('');
+  const [policySaving, setPolicySaving] = useState(false);
+  const [policyError, setPolicyError] = useState('');
+  const [policyNotice, setPolicyNotice] = useState('');
+  const [policyLibraryId, setPolicyLibraryId] = useState(null);
+  const [policyChanged, setPolicyChanged] = useState(null);
+  const policyReady = Boolean(savedBorrowingPolicy) && String(policyLibraryId) === String(assignedLibraryId);
+
+  useEffect(() => {
+    if (!isSubAdmin || !assignedLibraryId) return undefined;
+    let active = true;
+    supabase.rpc('get_my_library_borrowing_policy').single().then(({ data, error: loadError }) => {
+      if (!active) return;
+      if (loadError) { setPolicyError(loadError.message || 'Unable to load borrowing policy.'); return; }
+      setBorrowingPolicy(data.policy); setSavedBorrowingPolicy(data.policy); setPolicyLibraryId(assignedLibraryId); setPolicyChanged(data); setPolicyError('');
+    }).catch((loadError) => {
+      if (active) setPolicyError(loadError?.message || 'Unable to load borrowing policy.');
+    });
+    return () => { active = false; };
+  }, [isSubAdmin, assignedLibraryId]);
+
+  const saveBorrowingPolicy = async () => {
+    setPolicySaving(true); setPolicyError(''); setPolicyNotice('');
+    try {
+      const { error: saveError } = await supabase.rpc('set_library_borrowing_policy', { p_policy: borrowingPolicy });
+      if (saveError) throw saveError;
+      setSavedBorrowingPolicy(borrowingPolicy);
+      setPolicyNotice('Borrowing policy saved for this library. Existing reservations and loans remain unchanged.');
+      setPolicyChanged(null);
+      void supabase.rpc('get_my_library_borrowing_policy').single().then(({ data: updatedPolicy }) => {
+        if (updatedPolicy) setPolicyChanged(updatedPolicy);
+      }).catch(() => {});
+      invalidateClientCaches();
+      void refreshAll().catch(() => {});
+    } catch (saveError) { setPolicyError(saveError?.message || 'Unable to save borrowing policy.'); }
+    finally { setPolicySaving(false); }
+  };
 
   useEffect(() => {
     if (!showForm) return undefined;
@@ -462,6 +502,22 @@ export default function BookInventory() {
           <span>System-wide inventory oversight (Read-only). Book catalog additions and inventory adjustments are managed by branch sub-administrators.</span>
         </div>
       )}
+
+      {isSubAdmin && <section aria-labelledby="borrowing-policy-title" className="rounded-xl border border-blue-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <h2 id="borrowing-policy-title" className="text-base font-bold text-slate-900 dark:text-white">Library borrowing policy</h2>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Choose who may borrow or reserve this library’s books. Everyone can still see the books in the OPAC.</p>
+        <div className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-0 flex-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Who can borrow and reserve
+          <select value={policyReady ? borrowingPolicy : ''} disabled={!policyReady || policySaving} onChange={(event) => { setBorrowingPolicy(event.target.value); setPolicyNotice(''); }} className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
+            {!policyReady && <option value="">Loading policy...</option>}
+            <option value="open">All registered visitors</option><option value="members_only">Only visitors registered with this library</option>
+          </select></label>
+          <button type="button" disabled={!policyReady || borrowingPolicy === savedBorrowingPolicy || policySaving} onClick={() => void saveBorrowingPolicy()} className="rounded-lg bg-shelf-primary px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{policySaving ? 'Saving...' : 'Save policy'}</button>
+        </div>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Changes apply to new requests. Existing reservations and loans remain unchanged.</p>
+        {policyReady && policyChanged?.changed_at && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Last changed {new Date(policyChanged.changed_at).toLocaleString('en-PH')} by {policyChanged.changed_by || 'library staff'}.</p>}
+        {policyNotice && <p role="status" className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">{policyNotice}</p>}
+        {policyError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{policyError}</p>}
+      </section>}
 
       {error && (
         <div className="p-3 bg-red-100 text-red-700 rounded-lg text-sm">
