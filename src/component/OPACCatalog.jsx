@@ -12,6 +12,7 @@ import {
 } from 'chart.js';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.js';
+import { getLibraryBorrowingAccess } from '../lib/libraryBorrowingAccess.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { getDashboardPath } from '../routes/roleHome.js';
 import { matchesCallNumberSearch } from '../lib/callNumber.js';
@@ -5542,7 +5543,8 @@ export default function OPACCatalog({
                       const hasAvailableCopies = Number(entry.availableCopies || 0) > 0;
                       const libraryPolicy = libraries.find((library) => String(library.id) === String(entry.libraryId));
                       const membersOnly = libraryPolicy?.borrowingPolicy === 'members_only';
-                      const borrowingRestricted = membersOnly && user?.role === 'visitor' && String(visitorLibraryId || '') !== String(entry.libraryId);
+                      const borrowingAccess = getLibraryBorrowingAccess({ policy: libraryPolicy?.borrowingPolicy, user, visitorLibraryId, bookLibraryId: entry.libraryId });
+                      const borrowingRestricted = borrowingAccess === 'restricted' || borrowingAccess === 'sign_in';
                       return (
                         <div
                           key={entry.id}
@@ -5562,7 +5564,8 @@ export default function OPACCatalog({
                                 ? 'Unclassified — checkout unavailable'
                                 : `₱${entryFineRate} per overdue day`}
                             </p>
-                            {membersOnly && <p className="mt-1 font-semibold text-amber-800">Borrowing and reservations are available only to visitors registered with {libraryName(entry.libraryId)}.</p>}
+                            {membersOnly && borrowingAccess === 'eligible' && <p className="mt-1 font-semibold text-emerald-700">You can borrow and reserve this book as a registered visitor of {libraryName(entry.libraryId)}.</p>}
+                            {membersOnly && borrowingAccess !== 'eligible' && <p className="mt-1 font-semibold text-amber-800">Borrowing and reservations are available only to visitors registered with {libraryName(entry.libraryId)}. {borrowingAccess === 'sign_in' && <button type="button" className="underline" onClick={() => requireAuth('check borrowing eligibility')}>Sign in to check eligibility.</button>}</p>}
                           </div>
                           <div className="visitor-library-actions grid w-full min-w-0 grid-cols-2 items-stretch gap-2 sm:grid-cols-4">
                             <button
